@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Media Key Funnel overlay</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;
+  font:13px/1.35 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#eeecff;-webkit-font-smoothing:antialiased}
+.card{position:absolute;right:24px;bottom:26px;width:344px;height:82px;border-radius:20px;display:flex;align-items:center;gap:14px;padding:0 20px 0 16px;overflow:hidden;
+  background:radial-gradient(120% 140% at 0% 0%,rgba(138,123,255,.34),transparent 60%),radial-gradient(90% 120% at 100% 100%,rgba(255,111,174,.18),transparent 60%),linear-gradient(180deg,#171435,#0e0c24);
+  border:1px solid rgba(255,255,255,.13);box-shadow:0 18px 44px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08);
+  opacity:0;transform:translateX(120%);will-change:transform,opacity}
+.ico{width:48px;height:48px;border-radius:13px;flex:none;object-fit:contain;padding:3px;background:rgba(255,255,255,.07);display:grid;place-items:center;font-weight:700;font-size:20px;
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 6px 18px rgba(138,123,255,.35)}
+.txt{flex:1;min-width:0}
+.cap{color:#a29fcb;font-size:12px}
+.name{font-size:20px;font-weight:700;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px;
+  background:linear-gradient(90deg,#3ee6d3,#8a7bff 60%,#ff6fae);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dots{display:flex;flex-direction:column;gap:5px;flex:none}
+.dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.2);transition:background .2s,box-shadow .2s}
+.dot.on{background:#3ee6d3;box-shadow:0 0 8px #3ee6d3}
+.bar{position:absolute;left:0;right:0;bottom:0;height:3px;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#3ee6d3,#8a7bff,#ff6fae)}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div id="icoHost"></div>
+  <div class="txt"><div class="cap">Media keys now go to</div><div class="name" id="name"></div></div>
+  <div class="dots" id="dots"></div>
+  <i class="bar" id="bar"></i>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const card = $('card'), bar = $('bar'), txt = card.querySelector('.txt');
+const IN = 'cubic-bezier(.2,.9,.25,1)', OUT = 'cubic-bezier(.55,0,.9,.4)';
+let anim = null;
+
+function fill(d) {
+  $('name').textContent = d.name;
+  const host = $('icoHost'); host.replaceChildren();
+  let ico;
+  if (d.icon) { ico = document.createElement('img'); ico.src = d.icon; ico.alt = ''; }
+  else { ico = document.createElement('div'); ico.textContent = (d.name || '?')[0].toUpperCase(); }
+  ico.className = 'ico'; host.append(ico);
+  const dots = $('dots'); dots.replaceChildren();
+  if (d.total > 1) for (let i = 0; i < Math.min(d.total, 8); i++) { const s = document.createElement('span'); s.className = 'dot' + (i === d.idx ? ' on' : ''); dots.append(s); }
+}
+
+let ac = null;
+function chime() {   // two soft notes, synthesized, no audio files needed
+  try {
+    ac = ac || new AudioContext(); if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime;
+    [[659.25, 0], [880, 0.09]].forEach(([f, dt]) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + dt); g.gain.linearRampToValueAtTime(0.1, t + dt + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.24);
+      o.connect(g); g.connect(ac.destination); o.start(t + dt); o.stop(t + dt + 0.26);
+    });
+  } catch (_) {}
+}
+
+// Spoken app name via Windows text to speech (Chromium's speechSynthesis uses the installed SAPI voices).
+// If that is unavailable or silent, the main process speaks it through System.Speech instead.
+let spokeT = null;
+function speak(text) {
+  clearTimeout(spokeT);
+  let started = false, fell = false;
+  const fall = () => { if (fell) return; fell = true; clearTimeout(spokeT); try { window.speechSynthesis.cancel(); } catch (_) {} window.ovl.speakFallback(text); };
+  try {
+    const s = window.speechSynthesis; if (!s) return fall();
+    s.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.volume = 1; u.rate = 1.05;
+    u.onstart = () => { started = true; clearTimeout(spokeT); };
+    u.onerror = (e) => { if (!started && !(e && (e.error === 'canceled' || e.error === 'interrupted'))) fall(); };
+    s.speak(u);
+    spokeT = setTimeout(() => { if (!started) fall(); }, 1800);
+  } catch (_) { fall(); }
+}
+
+// 2 s in total: ~0.36 s slide in from the right, ~1.24 s hold, ~0.4 s slide out to the left.
+window.ovl.on((d) => {
+  if (d.chime) chime();
+  if (d.speak) setTimeout(() => speak(d.name), d.chime ? 260 : 0);
+  if (d.visual === false) return;
+  const showing = anim && anim.playState === 'running' && anim.currentTime > 360 && anim.currentTime < 1600;
+  fill(d);
+  if (anim) anim.cancel();
+  bar.getAnimations().forEach((a) => a.cancel());
+  if (showing) {   // switching again while visible: keep it on screen, refresh the content and restart the hold
+    anim = card.animate([
+      { transform: 'none', opacity: 1, offset: 0 },
+      { transform: 'none', opacity: 1, offset: .62, easing: OUT },
+      { transform: 'translateX(-30%)', opacity: 0, offset: 1 }], { duration: 1640, fill: 'forwards' });
+    txt.animate([{ transform: 'translateY(5px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: IN });
+    bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 1020, easing: 'linear', fill: 'both' });
+  } else {
+    anim = card.animate([
+      { transform: 'translateX(120%)', opacity: 0, offset: 0, easing: IN },
+      { transform: 'none', opacity: 1, offset: .18 },
+      { transform: 'none', opacity: 1, offset: .80, easing: OUT },
+      { transform: 'translateX(-30%)', opacity: 0, offset: 1 }], { duration: 2000, fill: 'forwards' });
+    bar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: 1240, delay: 360, easing: 'linear', fill: 'both' });
+  }
+});
+</script>
+</body>
+</html>

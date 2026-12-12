@@ -1,0 +1,25 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const call = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
+contextBridge.exposeInMainWorld('mkf', {
+  getState: () => call('state:get'),
+  setActive: (id) => call('active:set', id),
+  sendKey: (id) => call('key:send', id),
+  setEnabled: (v) => call('enabled:set', v),
+  setAutostart: (v) => call('autostart:set', v),
+  listApps: () => call('apps:list'),
+  addApp: (a) => call('apps:add', a),
+  browse: () => call('apps:browse'),
+  removeApp: (id) => call('apps:remove', id),
+  hide: () => call('win:hide'),
+  minimize: () => call('win:minimize'),
+  setHotkey: (a) => call('hotkey:set', a),
+  resetHotkey: () => call('hotkey:reset'),
+  hotkeyRecord: (on) => call('hotkey:record', on),
+  setOverlay: (v) => call('overlay:set', v),
+  setSound: (v) => call('sound:set', v),
+  setSpeak: (v) => call('speak:set', v),
+  setOnlyRunning: (v) => call('onlyrunning:set', v),
+  setHideOnLaunch: (v) => call('hideonlaunch:set', v),
+  openKofi: () => call('open:kofi'),
+  on: (ch, cb) => ipcRenderer.on(ch, (_e, d) => cb(d)),
+});
