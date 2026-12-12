@@ -6,7 +6,7 @@
 
 **Your media keys, finally going where you want them.**
 
-Windows sends Play, Next and Previous to whichever player it feels like.<br>
+Windows sends Play, Next, Previous and Stop to whichever player it feels like.<br>
 Media Key Funnel catches those keys and sends them to the **one app you choose**. Nothing else reacts.
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#-install)
