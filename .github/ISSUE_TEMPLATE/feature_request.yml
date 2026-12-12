@@ -1,0 +1,10 @@
+name: Feature request
+description: An idea to make Media Key Funnel better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like it to do?
+      description: Describe the problem first, then your idea for solving it.
+    validations: { required: true }
