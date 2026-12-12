@@ -1,0 +1,40 @@
+name: Bug report
+description: Something doesn't work the way it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you get instead?
+    validations: { required: true }
+  - type: input
+    id: app
+    attributes:
+      label: Which app are the keys supposed to control?
+      placeholder: e.g. Spotify, VLC, Vivaldi
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Media Key Funnel version
+      description: Shown at the bottom of the Settings page.
+      placeholder: e.g. 0.98.0
+    validations: { required: true }
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 23H2
+    validations: { required: true }
+  - type: dropdown
+    id: admin
+    attributes:
+      label: Is the controlled app running as administrator?
+      options: ["No", "Yes", "Not sure"]
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostics log
+      description: Right-click the tray icon, choose "Open diagnostics log", and paste the last lines here.
+      render: text
