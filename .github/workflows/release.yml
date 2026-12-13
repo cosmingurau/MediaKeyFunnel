@@ -23,12 +23,12 @@ jobs:
         with:
           name: MediaKeyFunnel
           path: |
-            dist/MediaKeyFunnel Setup.exe
-            dist/MediaKeyFunnel Portable.exe
+            dist/MediaKeyFunnel-Setup.exe
+            dist/MediaKeyFunnel-Portable.exe
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           generate_release_notes: true
           files: |
-            dist/MediaKeyFunnel Setup.exe
-            dist/MediaKeyFunnel Portable.exe
+            dist/MediaKeyFunnel-Setup.exe
+            dist/MediaKeyFunnel-Portable.exe
