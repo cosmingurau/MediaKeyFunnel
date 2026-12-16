@@ -28,7 +28,7 @@ Media Key Funnel catches those keys and sends them to the **one app you choose**
 <table>
   <tr>
     <td align="center" width="25%"><b>🎯 One target</b><br><sub>Only the app you pick gets Play, Next, Previous and Stop</sub></td>
-    <td align="center" width="25%"><b>⚡ Tiny and fast</b><br><sub>About 4 MB, installer under 2 MB, opens instantly</sub></td>
+    <td align="center" width="25%"><b>⚡ Tiny and fast</b><br><sub>About 6 MB, installer under 2 MB, opens instantly</sub></td>
     <td align="center" width="25%"><b>🔄 Updates itself</b><br><sub>One click in Settings, no browser involved</sub></td>
     <td align="center" width="25%"><b>🔒 Private</b><br><sub>No telemetry, no account, nothing uploaded</sub></td>
   </tr>
@@ -79,7 +79,7 @@ BUT IT DOESN'T HAVE TO BE THIS WAY ANYMORE. ✨ Now you can CHOOSE on the fly wh
 - **Opens in the taskbar, hides in the tray.** A normal launch gives you a taskbar button and a window that stays put. The **X** hides it to the tray, and its memory is freed.
 - **Always in the same place.** The window opens in the bottom-right corner, clear of the taskbar. Drag it somewhere else and that spot is remembered (and kept on screen if your monitors change).
 - **Start with Windows**, minimized to the taskbar, or straight to the tray with **Hide to tray upon launch**. Where Windows allows it, it starts as soon as you sign in instead of waiting in the startup queue.
-- **Tiny and light.** The whole program is about **4 MB** and the installer under **2 MB**. The media session is only watched while your chosen app needs it, and there is no bundled browser: the window uses the WebView2 runtime that ships with Windows.
+- **Tiny and light.** The whole program is about **6 MB** and the installer under **2 MB**. The media session is only watched while your chosen app needs it, and there is no bundled browser: the window uses the WebView2 runtime that ships with Windows.
 - **No telemetry, no account.** The only things the app ever contacts are GitHub (the update check and download) and, if you click the Ko-fi button, your browser.
 
 ### Built to last and to be depended upon
@@ -161,7 +161,7 @@ Version 0.99 moved Media Key Funnel from Electron to **Tauri (Rust)**. Same look
 
 | | Before (Electron) | Now (Tauri) |
 |---|---|---|
-| Program size | Far larger (it carried its own browser) | About **4 MB** |
+| Program size | Far larger (it carried its own browser) | About **6 MB** |
 | Installer | Far larger | Under **2 MB** |
 | Idle memory | A whole bundled browser | Sharply lower: uses the WebView2 that ships with Windows |
 | Media session | PowerShell helper process | Windows' own API, directly (no process to start, no delay) |
