@@ -1,0 +1,46 @@
+name: Build
+
+# Checks that every push and pull request still builds, and keeps the two files as a downloadable artifact.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Version files agree
+        run: node scripts/check-version.mjs
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Build (setup + portable, fails if either is over 15 MB)
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MediaKeyFunnel-build-${{ github.run_number }}
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Media Key Funnel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --aqua:#3ee6d3; --violet:#8a7bff; --rose:#ff6fae; --bad:#ff5c7a;
+  --text:#eeecff; --mute:#9c99c4; --line:rgba(255,255,255,.09);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;color:var(--text);
+  font:13px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+
+.win{position:absolute;inset:0;border-radius:24px;display:flex;flex-direction:column;overflow:hidden;
+  background:
+    radial-gradient(110% 55% at 50% -8%,rgba(138,123,255,.30),transparent 62%),
+    radial-gradient(70% 45% at 105% 105%,rgba(255,111,174,.16),transparent 62%),
+    radial-gradient(60% 40% at -10% 60%,rgba(62,230,211,.08),transparent 60%),
+    linear-gradient(180deg,#15122f,#0c0b1d);
+  border:1px solid rgba(255,255,255,.11);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.win.enter{animation:enter .42s cubic-bezier(.2,.9,.25,1) both}
+/* while the window is away it waits invisible, so the next opening starts from nothing instead of flashing its last picture */
+.win.pre{opacity:0}
+@keyframes enter{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+
+header{display:flex;align-items:center;gap:4px;padding:16px 12px 6px 16px}
+header .brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.logo{width:30px;height:30px;flex:none;filter:drop-shadow(0 2px 10px rgba(138,123,255,.55))}
+h1{font-size:15px;font-weight:650;letter-spacing:.1px;margin:0;white-space:nowrap}
+.master{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12px;margin:0 6px 0 8px;flex:none}
+.x{width:28px;height:28px;border-radius:9px;flex:none;display:grid;place-items:center;color:var(--mute);transition:background .15s,color .15s}
+.x:hover{background:rgba(255,255,255,.08);color:#fff}
+
+.sw{position:relative;width:42px;height:24px;flex:none}
+.sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:1}
+.sw i{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.13);transition:background .25s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 4px rgba(0,0,0,.4);transition:transform .28s cubic-bezier(.3,1.5,.5,1)}
+.sw input:checked+i{background:linear-gradient(90deg,var(--aqua),var(--violet))}
+.sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--aqua);outline-offset:2px}
+.sw input:disabled{cursor:default}.sw input:disabled+i{opacity:.4}
+
+.stage{padding:0 18px}
+canvas{display:block;width:100%;height:176px}
+
+.status{padding:0 22px 2px;margin-top:-6px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.status .to{color:var(--mute);font-size:12px}
+.status .name{font-size:26px;font-weight:700;letter-spacing:-.3px;line-height:1.15;margin-top:1px;
+  background:linear-gradient(90deg,var(--aqua),var(--violet) 55%,var(--rose));-webkit-background-clip:text;background-clip:text;color:transparent;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px}
+.status.off .name{background:none;color:#cfcde6;animation:none}
+.nameglow{width:fit-content;max-width:100%;animation:breathe 2.6s ease-in-out infinite}
+.status:not(.off) .name{background-size:220% 100%;animation:flow 4.5s ease-in-out infinite alternate}
+.status.off .nameglow{animation:none}
+.nameglow.hit{animation:hit .9s ease-out,breathe 2.6s ease-in-out .9s infinite}
+@keyframes flow{from{background-position:0% 50%}to{background-position:100% 50%}}
+@keyframes breathe{0%,100%{filter:drop-shadow(0 0 6px rgba(138,123,255,.45)) drop-shadow(0 0 2px rgba(62,230,211,.25))}50%{filter:drop-shadow(0 0 20px rgba(62,230,211,.85)) drop-shadow(0 0 8px rgba(255,111,174,.45))}}
+@keyframes hit{0%{filter:drop-shadow(0 0 26px rgba(255,255,255,.9))}100%{filter:drop-shadow(0 0 6px rgba(138,123,255,.45))}}
+.status .last{height:18px;margin-top:3px;font-size:12px;color:var(--aqua);opacity:0;transition:opacity .4s}
+.status .last.show{opacity:1}.status .last.bad{color:var(--bad)}
+.status .warn{color:#ffc46b;font-size:12px;margin-top:2px}
+
+.listhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 22px 8px}
+.listhead b{font-weight:600;font-size:13px}
+.add{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 9px;border-radius:99px;font-weight:600;font-size:12px;
+  background:rgba(255,255,255,.07);border:1px solid var(--line);transition:background .15s,border-color .15s}
+.add:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}
+
+.list{flex:1;min-height:0;overflow-y:auto;padding:2px 18px 16px;display:flex;flex-direction:column;gap:8px}
+.list::-webkit-scrollbar{width:6px}.list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:9px}
+.card{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;text-align:left;width:100%;
+  background:rgba(255,255,255,.04);border:1px solid var(--line);transition:background .2s,border-color .2s,box-shadow .25s}
+.card:hover{background:rgba(255,255,255,.075)}
+.card.on{background:linear-gradient(135deg,rgba(138,123,255,.22),rgba(62,230,211,.09));border-color:rgba(138,123,255,.6);
+  box-shadow:0 0 0 1px rgba(138,123,255,.22),0 10px 28px rgba(138,123,255,.2)}
+.ico{width:38px;height:38px;border-radius:10px;flex:none;object-fit:contain;padding:2px;background:rgba(255,255,255,.05);
+  display:grid;place-items:center;font-weight:700;font-size:16px}
+.meta{flex:1;min-width:0}
+.meta .n{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta .s{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:#5d5a80}
+.dot.run{background:var(--aqua);box-shadow:0 0 8px var(--aqua)}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.22);flex:none;display:grid;place-items:center;transition:border-color .2s}
+.card.on .radio{border-color:transparent;background:linear-gradient(135deg,var(--aqua),var(--violet))}
+.card.on .radio::after{content:"";width:7px;height:7px;border-radius:50%;background:#0c0b1d}
+.rm{position:absolute;right:42px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+  color:var(--mute);opacity:0;transition:opacity .15s,background .15s}
+.card:hover .rm,.rm:focus-visible{opacity:1}.rm:hover{background:rgba(255,92,122,.2);color:#ff9bb0}
+
+.empty{margin:auto;text-align:center;color:var(--mute);padding:10px 24px;line-height:1.5}
+.empty b{display:block;color:var(--text);font-size:14px;margin-bottom:4px}
+
+.kofi{margin-top:14px;position:relative;display:flex;align-items:center;gap:12px;height:46px;padding:0 14px 0 8px;border-radius:15px;width:100%;overflow:hidden;
+  background:linear-gradient(135deg,rgba(255,90,22,.24),rgba(255,111,174,.10));border:1px solid rgba(255,90,22,.42);
+  transition:transform .18s cubic-bezier(.2,.9,.25,1),border-color .2s,box-shadow .25s,background .2s}
+.kofi:hover{transform:translateY(-1px);border-color:rgba(255,120,60,.85);box-shadow:0 8px 26px rgba(255,90,22,.28);background:linear-gradient(135deg,rgba(255,90,22,.34),rgba(255,111,174,.14))}
+.kofi:active{transform:none}
+.kofi::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.14) 50%,transparent 65%);transform:translateX(-120%);transition:transform .7s}
+.kofi:hover::after{transform:translateX(120%)}
+.kbadge{height:32px;padding:0 8px;border-radius:10px;background:#fff;display:grid;place-items:center;flex:none;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.kbadge img{height:19px;width:auto;display:block}
+.ktxt{flex:1;text-align:left;font-weight:650;font-size:13.5px}
+.karrow{color:rgba(255,255,255,.7);flex:none}
+
+.hint{display:inline-flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;color:var(--mute);font-size:11.5px}
+.hint .hk{display:inline-flex;align-items:center}
+.stage canvas.hot{cursor:pointer}
+kbd{font:600 11px/1 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:#e9e7ff;padding:4px 7px;border-radius:7px;
+  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);border-bottom-width:2px;white-space:nowrap}
+.hint kbd{font-size:10px;padding:3px 5px;border-radius:6px}
+.plus{color:var(--mute);font-size:11px;margin:0 3px}
+
+.page{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;transform:translateX(26px);pointer-events:none;visibility:hidden;
+  transition:opacity .26s,transform .3s cubic-bezier(.2,.9,.25,1),visibility 0s linear .3s;
+  background:radial-gradient(110% 50% at 50% -8%,rgba(138,123,255,.28),transparent 62%),linear-gradient(180deg,#15122f,#0c0b1d)}
+.page.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .26s,transform .3s cubic-bezier(.2,.9,.25,1),visibility 0s}
+.phead{display:flex;align-items:center;gap:8px;padding:16px 18px 10px}
+.phead h1{font-size:16px;flex:1;padding:6px 0;-webkit-app-region:drag}
+.page:not(.open),.page:not(.open) *{-webkit-app-region:no-drag!important}
+.win.page-open header .brand,.win.modal-open header .brand{-webkit-app-region:no-drag}
+.pbody{flex:1;min-height:0;padding:6px 18px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.pbody::-webkit-scrollbar{width:6px}.pbody::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:9px}.pbody::-webkit-scrollbar-track{background:transparent}
+.set{padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.srow+.srow{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.subrows{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.adm{display:flex;align-items:flex-start;gap:9px;margin:0 18px 8px;padding:9px 12px;border-radius:14px;background:rgba(255,196,107,.09);border:1px solid rgba(255,196,107,.32);color:#ffd9a0;font-size:11.5px;line-height:1.4}
+.adm[hidden]{display:none}
+.adm svg{flex:none;margin-top:1px}
+.adm b{color:#ffe7c2;font-weight:600}
+.st{font-weight:650;font-size:14px}
+.sd{color:var(--mute);font-size:12px;margin-top:2px;line-height:1.45}
+.rec{margin-top:14px;width:100%;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.14);transition:border-color .2s,box-shadow .2s,background .2s}
+.rec:hover{border-color:rgba(138,123,255,.7)}
+.rec kbd{font-size:12.5px;padding:6px 10px;border-radius:9px}
+.rhint{color:var(--mute);font-size:12px;white-space:nowrap}
+.rec.listening{border-color:var(--aqua);background:rgba(62,230,211,.07);animation:glow 1.3s ease-in-out infinite}
+.rec.listening .rhint{color:var(--aqua)}
+@keyframes glow{50%{box-shadow:0 0 0 4px rgba(62,230,211,.16)}}
+.rmsg:empty{display:none}
+.rmsg{min-height:18px;margin-top:8px;font-size:12px;color:var(--mute)}
+.rmsg.bad{color:#ffb36b}
+.link{margin-top:2px;color:var(--aqua);font-weight:600;font-size:12px;padding:4px 0}
+.link:hover{text-decoration:underline}
+.about{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;color:var(--mute);font-size:12px;line-height:1.6}
+.about.has-update{justify-content:space-between;text-align:left}
+.about b{color:var(--text);transition:color .15s}
+.alink{display:inline;font:inherit;color:inherit;text-align:inherit;line-height:inherit;padding:0;border-radius:4px;cursor:pointer}
+.alink:hover b,.alink:hover #ver2{color:var(--aqua)}
+.upd{flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 13px 0 10px;border-radius:99px;font-weight:650;font-size:12px;color:#fff;
+  background:linear-gradient(135deg,rgba(62,230,211,.22),rgba(138,123,255,.30));border:1px solid rgba(138,123,255,.65);
+  transition:transform .18s cubic-bezier(.2,.9,.25,1),box-shadow .25s,border-color .2s,background .2s;animation:updglow 2.8s ease-in-out infinite}
+.upd[hidden]{display:none}
+.upd:hover{transform:translateY(-1px);border-color:rgba(62,230,211,.85);box-shadow:0 6px 18px rgba(138,123,255,.35);background:linear-gradient(135deg,rgba(62,230,211,.32),rgba(138,123,255,.42))}
+.upd:active{transform:none}
+.upd svg{flex:none}
+.upd.busy{pointer-events:none;animation:none;opacity:.85}
+.upd.busy svg{animation:spin 1s linear infinite}
+.upd.failed{border-color:rgba(255,92,122,.7);background:linear-gradient(135deg,rgba(255,92,122,.2),rgba(138,123,255,.2))}
+@keyframes updglow{50%{box-shadow:0 0 0 4px rgba(138,123,255,.16)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.sheet{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(6,5,16,.55);
+  backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .22s}
+.sheet.open{opacity:1;pointer-events:auto}
+.panel{background:linear-gradient(180deg,#1b1840,#121030);border-top:1px solid rgba(255,255,255,.14);border-radius:22px 22px 0 0;
+  max-height:84%;display:flex;flex-direction:column;transform:translateY(30px);transition:transform .3s cubic-bezier(.2,.9,.25,1)}
+.sheet.open .panel{transform:none}
+.panel h2{margin:0;font-size:16px;font-weight:650}
+.panel .top{display:flex;align-items:flex-start;justify-content:space-between;padding:18px 18px 4px 20px}
+.panel .sub{color:var(--mute);font-size:12px;padding:0 20px 10px}
+.panel .items{overflow-y:auto;padding:0 14px 6px;display:flex;flex-direction:column;gap:6px;min-height:80px}
+.panel .items::-webkit-scrollbar{width:6px}.panel .items::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:9px}
+.item{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:14px;text-align:left;width:100%;transition:background .15s}
+.item:hover{background:rgba(255,255,255,.08)}
+.item .ico{width:34px;height:34px}
+.item .t{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.browse{margin:8px 14px 16px;height:42px;border-radius:14px;font-weight:600;border:1px dashed rgba(255,255,255,.25);transition:background .15s,border-color .15s}
+.browse:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.4)}
+.shim{height:50px;border-radius:14px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.1),rgba(255,255,255,.04));background-size:200% 100%;animation:shim 1.2s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="win pre" id="win">
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3ee6d3"/><stop offset=".55" stop-color="#8a7bff"/><stop offset="1" stop-color="#ff6fae"/></linearGradient></defs>
+        <path d="M9 17c0-3 10-6 23-6s23 3 23 6c0 1-.4 2-1.4 3L38 36v13.5c0 1-.5 1.9-1.4 2.4l-6 3.2c-1.3.7-2.6-.1-2.6-1.5V36L10.400 20C9.400 19 9 18 9 17z" fill="url(#g)"/>
+        <ellipse cx="32" cy="16.500" rx="21" ry="4.500" fill="#fff" fill-opacity=".28"/>
+        <circle cx="19" cy="5.500" r="2.200" fill="#3ee6d3"/><circle cx="32" cy="3.800" r="2.600" fill="#8a7bff"/><circle cx="45" cy="5.500" r="2.200" fill="#ff6fae"/>
+      </svg>
+      <h1>Media Key Funnel</h1>
+    </div>
+    <div class="master"><span id="mtext">On</span>
+      <span class="sw"><input type="checkbox" id="master" aria-label="Funnel on or off"><i></i></span></div>
+    <button class="x" id="gear" title="Settings" aria-label="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 0 1 0 2.830 2 2 0 0 1-2.830 0l-.06-.06a1.650 1.650 0 0 0-1.820-.33 1.650 1.650 0 0 0-1 1.510V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.650 1.650 0 0 0 9 19.400a1.650 1.650 0 0 0-1.820.33l-.06.06a2 2 0 0 1-2.830 0 2 2 0 0 1 0-2.830l.06-.06a1.650 1.650 0 0 0 .33-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.650 1.650 0 0 0 4.600 9a1.650 1.650 0 0 0-.33-1.820l-.06-.06a2 2 0 0 1 0-2.830 2 2 0 0 1 2.830 0l.06.06a1.650 1.650 0 0 0 1.820.33H9a1.650 1.650 0 0 0 1-1.510V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.650 1.650 0 0 0 1 1.510 1.650 1.650 0 0 0 1.820-.33l.06-.06a2 2 0 0 1 2.830 0 2 2 0 0 1 0 2.830l-.06.06a1.650 1.650 0 0 0-.33 1.820V9a1.650 1.650 0 0 0 1.510 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg>
+    </button>
+    <button class="x" id="minimize" title="Minimize" aria-label="Minimize">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.500h8" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/></svg>
+    </button>
+    <button class="x" id="close" title="Hide to tray" aria-label="Hide to tray">
+      <svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.500 1.500l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+
+  <div class="stage"><canvas id="cv"></canvas></div>
+
+  <div class="status" id="status">
+    <div class="to" id="to">Media keys go only to</div>
+    <div class="nameglow" id="nglow"><div class="name" id="tname">—</div></div>
+    <div class="last" id="last"></div>
+    <div class="warn" id="warn" hidden></div>
+  </div>
+
+  <div class="adm" id="adm" hidden role="status">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 1.500l5.500 2v4.200c0 3.200-2.300 5.600-5.500 6.800C4.800 13.300 2.500 10.900 2.500 7.700V3.500L8 1.500z" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"/><path d="M8 5v3.300M8 10.300v.2" stroke="currentColor" stroke-width="1.400" stroke-linecap="round"/></svg>
+    <div><b id="admName"></b> runs as administrator. Windows may stop Funnel from controlling it unless Funnel runs as administrator too.</div>
+  </div>
+
+  <div class="listhead"><b>Your apps</b><span class="hint" id="hint"></span>
+    <button class="add" id="add"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M6 1.500v9M1.500 6h9" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></svg>Add app</button>
+  </div>
+  <div class="list" id="list" role="radiogroup" aria-label="Target app"></div>
+
+  <div class="sheet" id="sheet">
+    <div class="panel" role="dialog" aria-label="Add an app">
+      <div class="top"><h2>Add an app</h2>
+        <button class="x" id="sheetClose" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.500 1.500l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/></svg></button></div>
+      <div class="sub">Pick one of your open apps, or browse for its .exe.</div>
+      <div class="items" id="items"></div>
+      <button class="browse" id="browse">Browse for an .exe</button>
+    </div>
+  </div>
+
+  <div class="page" id="settings" aria-hidden="true">
+    <div class="phead">
+      <button class="x" id="back" aria-label="Back"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1>Settings</h1>
+    </div>
+    <div class="pbody">
+      <section class="set">
+        <div class="st">Switch app hotkey</div>
+        <div class="sd">Press it from anywhere to jump to the next app on your list.</div>
+        <button class="rec" id="rec" aria-label="Change the hotkey"><span id="caps"></span><span class="rhint" id="rhint">Change</span></button>
+        <div class="rmsg" id="rmsg"></div>
+        <button class="link" id="rreset"></button>
+        <div class="subrows">
+          <div class="srow"><div><div class="st">Only cycle between running apps</div><div class="sd">Skips apps that aren’t open.</div></div>
+            <span class="sw"><input type="checkbox" id="onlyrun" aria-label="Only cycle between running apps"><i></i></span></div>
+        </div>
+      </section>
+      <section class="set">
+        <div class="srow"><div><div class="st">Show overlay</div><div class="sd">A short notice in the corner when the hotkey switches app.</div></div>
+          <span class="sw"><input type="checkbox" id="ovl" aria-label="Show overlay"><i></i></span></div>
+        <div class="srow"><div><div class="st">Sound cue</div><div class="sd">A short tick sound when the hotkey switches apps.</div></div>
+          <span class="sw"><input type="checkbox" id="snd" aria-label="Sound cue"><i></i></span></div>
+        <div class="srow"><div><div class="st">Speak app name</div><div class="sd">Says the app’s name out loud, using Windows text to speech.</div></div>
+          <span class="sw"><input type="checkbox" id="spk" aria-label="Speak app name"><i></i></span></div>
+      </section>
+      <section class="set">
+        <div class="srow"><div><div class="st">Start with Windows</div><div class="sd">Auto-launches when you sign in.</div></div>
+          <span class="sw"><input type="checkbox" id="auto" aria-label="Start with Windows"><i></i></span></div>
+        <div class="srow"><div><div class="st">Hide to tray upon launch</div><div class="sd">Starts in the tray instead of opening the window.</div></div>
+          <span class="sw"><input type="checkbox" id="hideon" aria-label="Hide to tray upon launch"><i></i></span></div>
+      </section>
+      <section class="set">
+        <div class="st">Enjoying Media Key Funnel?</div>
+        <div class="sd">If it solved your media keys headache, consider buying me a coffee, it'll help me with my other headaches. 😊</div>
+        <button class="kofi" id="kofi" title="https://ko-fi.com/cosmingurau">
+          <span class="kbadge"><img src="kofi.png" alt="" width="281" height="218"></span>
+          <span class="ktxt">Support me on Ko-fi</span>
+          <svg class="karrow" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l6-6M5 4h5v5"/></svg>
+        </button>
+      </section>
+      <div class="about" id="about">
+        <div class="atxt"><button class="alink" id="ghlink" title="Visit Media Key Funnel on github"><b>Media Key Funnel</b> <span id="ver2"></span></button><br>Made with 🎵 by Cosmin Gurău</div>
+        <button class="upd" id="upd" hidden title="New version available. Click to download and start the update.">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+          <span id="updtxt">Update</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="bridge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
