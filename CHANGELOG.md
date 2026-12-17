@@ -2,6 +2,19 @@
 
 All notable changes to Media Key Funnel. Newest first.
 
+## 0.99.8
+
+### Changed
+- **The funnel animation now keeps the same pace on every screen.** It used to advance one step per drawn frame, so it ran at the screen's refresh rate: fast on 144 Hz, slow on a laptop that was drawing fewer frames. Everything is now timed in real milliseconds, with 144 Hz as the reference pace. A 60 Hz screen or a late frame no longer changes how fast it moves, only how finely.
+- **Three hidden pace presets.** Double-click the funnel (not the keys) to cycle 1x (the 144 Hz pace), 0.625x (what a 90 Hz screen used to show) and 0.417x (60 Hz). The choice is remembered, and a short message under the funnel confirms it.
+- **Lighter drawing, same look.** The funnel body is drawn once and copied each frame (it only changes while the On/Off level moves), and gradients are reused instead of rebuilt. Glows, particles and the name effect are untouched.
+- **GPU first.** The web view is asked to use GPU rasterization even where the driver is on Chromium's cautious list; it still falls back to software drawing by itself if the GPU can't be used.
+- **A quality guard for struggling PCs.** If, and only if, drawing a frame keeps taking unusually long (measured over several seconds, never during the window's opening burst), the particles' blur is dropped first and the stream thinned second, and the full effect returns after a calm stretch. A normal machine never triggers it.
+- The diagnostics log now notes, once per run, which graphics adapter the window uses and the typical frame time (a line starting "page: diag").
+
+### Updated
+- README and screenshots, now with the real app icons and the overlay showing Spotify.
+
 ## 0.99.7
 
 ### Fixed

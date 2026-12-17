@@ -13,7 +13,8 @@ const PREWARM_MS: u64 = 20_000;
 /// Same browser flags for every web view (they share one profile, which requires identical flags): capped script memory, and no
 /// hardware-media-key / media-session integration, so the page's chime can never show up as a "player" or grab the media keys.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,HardwareMediaKeyHandling,MediaSessionService \
---js-flags=--max-old-space-size=128 --autoplay-policy=no-user-gesture-required";
+--js-flags=--max-old-space-size=128 --autoplay-policy=no-user-gesture-required \
+--enable-gpu-rasterization --ignore-gpu-blocklist";
 
 #[derive(Clone, Copy, Debug)]
 pub enum ReadyAction { Reveal, LaunchTaskbar { minimized: bool } }

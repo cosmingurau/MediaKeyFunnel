@@ -23,6 +23,8 @@
     setSound: (v) => invoke('sound_set', { v }),
     setSpeak: (v) => invoke('speak_set', { v }),
     setOnlyRunning: (v) => invoke('onlyrunning_set', { v }),
+    setAnimSpeed: (v) => invoke('animspeed_set', { v }),
+    log: (m) => invoke('page_log', { m }),
     setHideOnLaunch: (v) => invoke('hideonlaunch_set', { v }),
     openKofi: () => invoke('open_kofi'),
     openGithub: () => invoke('open_github'),

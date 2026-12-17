@@ -4,7 +4,7 @@ for (const ev of ['contextmenu', 'dragstart', 'dragover', 'drop', 'auxclick']) d
 document.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }, true);
 
 const $ = (id) => document.getElementById(id);
-let S = { targets: [], activeId: null, enabled: true, autostart: false, blocked: [] };
+let S = { targets: [], activeId: null, enabled: true, autostart: false, blocked: [], animSpeed: 0 };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function icon(src, name, cls) {
@@ -102,50 +102,101 @@ function glyph(k, x, y, col) {
 }
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
-function frame() {
-  funnel.level += (funnel.live - funnel.level) * .08;
+/* All motion constants below are "per tick", where one tick is one frame as drawn on a 144 Hz display: that is the pace the funnel was
+   designed at. Real elapsed time is converted to ticks, so the pace is the same on a 60, 120 or 144 Hz screen, or when frames are late.
+   Three paces: 1x (144 Hz), 0.625x (what a 90 Hz screen used to show) and 0.417x (60 Hz). Double-click the funnel to cycle them. */
+const TICK_MS = 1000 / 144;
+const SPEEDS = [1, 90 / 144, 60 / 144], SPEED_NAME = ['1x', '0.625x', '0.417x'];
+const MAX_TICKS = 8;                                           // after a stall the motion carries on from there instead of jumping
+let lastT = 0;
+
+/* The funnel body only changes while the on/off level is moving, so it is drawn into its own canvas and just copied each frame. */
+const bodyCv = document.createElement('canvas'); bodyCv.width = cv.width; bodyCv.height = cv.height;
+const bx = bodyCv.getContext('2d'); bx.scale(dpr, dpr);
+const STEPS = 36, SIDES = new Path2D(), BODY = new Path2D();
+BODY.moveTo(AX - HW_TOP, Y_TOP);
+for (let i = 0; i <= STEPS; i++) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / STEPS; BODY.lineTo(AX + hw(y), y); }
+BODY.lineTo(AX + HW_NECK, Y_BOT); BODY.lineTo(AX - HW_NECK, Y_BOT);
+for (let i = STEPS; i >= 0; i--) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / STEPS; BODY.lineTo(AX - hw(y), y); }
+BODY.closePath();
+for (const sg of [1, -1]) {
+  SIDES.moveTo(AX + sg * HW_TOP, Y_TOP);
+  for (let i = 1; i <= STEPS; i++) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / STEPS; SIDES.lineTo(AX + sg * hw(y), y); }
+  SIDES.lineTo(AX + sg * HW_NECK, Y_BOT);
+}
+let bodyL = -1;
+function drawBody(L) {
+  bx.clearRect(0, 0, W, H);
+  const fill = bx.createLinearGradient(0, Y_TOP, 0, Y_BOT);
+  fill.addColorStop(0, `rgba(${(120 + 18 * L) | 0},${(120 + 3 * L) | 0},${(150 + 105 * L) | 0},${.08 + .12 * L})`);
+  fill.addColorStop(1, `rgba(${(120 + 135 * L) | 0},${(120 - 9 * L) | 0},${(150 + 24 * L) | 0},${.10 + .16 * L})`);
+  bx.fillStyle = fill; bx.fill(BODY);
+  const stroke = bx.createLinearGradient(0, Y_TOP, W, Y_BOT);
+  stroke.addColorStop(0, rgba([62, 230, 211], .25 + .5 * L)); stroke.addColorStop(.55, rgba([138, 123, 255], .25 + .6 * L)); stroke.addColorStop(1, rgba([255, 111, 174], .25 + .5 * L));
+  bx.lineWidth = 1.5; bx.lineCap = 'round'; bx.strokeStyle = stroke; bx.stroke(SIDES);
+  bx.beginPath(); bx.ellipse(AX, Y_TOP, HW_TOP, 9, 0, 0, Math.PI * 2);
+  bx.fillStyle = `rgba(255,255,255,${.05 + .04 * L})`; bx.fill(); bx.strokeStyle = `rgba(255,255,255,${.12 + .14 * L})`; bx.lineWidth = 1; bx.stroke();
+}
+let glowKey = '', glowGrad = null;
+
+/* Quality guard. It only looks at how long OUR drawing takes per frame (not at the frame rate, which a power saver or a variable refresh
+   rate legitimately changes), over 2-second windows, and only steps down after three bad windows in a row. A fast machine never gets near it.
+   Level 1 drops the particles' blur, level 2 also thins the stream. It steps back up after a long calm stretch (longer after every relapse). */
+const Q = { lvl: 0, dt: [], work: [], t0: 0, bad: 0, good: 0, upWait: 10, diag: false, from: 0 };
+const median = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1] || 0; };
+function gpuName() {
+  try {
+    const c = document.createElement('canvas'), g = c.getContext('webgl') || c.getContext('experimental-webgl');
+    if (!g) return 'no WebGL (software drawing)';
+    const x = g.getExtension('WEBGL_debug_renderer_info'), n = String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER));
+    const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+    return n;
+  } catch { return 'unknown'; }
+}
+function judge() {
+  const n = Q.dt.length, mi = median(Q.dt), mw = median(Q.work);
+  Q.dt = []; Q.work = [];
+  if (n < 40) return;
+  if (!Q.diag) { Q.diag = true; mkf.log(`diag gpu="${gpuName()}" frame=${mi.toFixed(1)}ms work=${mw.toFixed(2)}ms dpr=${dpr} speed=${SPEED_NAME[S.animSpeed | 0] || '1x'}`); }
+  const slow = mw > 6 || (mi > 45 && mw > 3);
+  if (slow) { Q.good = 0; if (++Q.bad >= 3 && Q.lvl < 2) { Q.lvl++; Q.bad = 0; Q.upWait = Math.min(Q.upWait * 2, 150); mkf.log(`quality down to ${Q.lvl} (work ${mw.toFixed(1)}ms, frame ${mi.toFixed(1)}ms)`); } }
+  else if (mw < 2.5 && mi < 45) { Q.bad = 0; if (Q.lvl > 0 && ++Q.good >= Q.upWait) { Q.lvl--; Q.good = 0; mkf.log(`quality up to ${Q.lvl}`); } }
+  else { Q.bad = 0; Q.good = 0; }
+}
+
+function frame(t) {
+  const raw = lastT ? t - lastT : TICK_MS; lastT = t;
+  const d = Math.min(Math.max(raw, 0) / TICK_MS * (SPEEDS[S.animSpeed | 0] || 1), MAX_TICKS);
+  const w0 = performance.now();
+  funnel.level += (funnel.live - funnel.level) * (1 - Math.pow(.92, d));
+  if (Math.abs(funnel.live - funnel.level) < 1e-4) funnel.level = funnel.live;
   const L = funnel.level;
   cx.clearRect(0, 0, W, H);
 
-  // funnel body
-  const path = new Path2D();
-  const steps = 36;
-  path.moveTo(AX - HW_TOP, Y_TOP);
-  for (let i = 0; i <= steps; i++) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / steps; path.lineTo(AX + hw(y), y); }
-  path.lineTo(AX + HW_NECK, Y_BOT); path.lineTo(AX - HW_NECK, Y_BOT);
-  for (let i = steps; i >= 0; i--) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / steps; path.lineTo(AX - hw(y), y); }
-  path.closePath();
-  const fill = cx.createLinearGradient(0, Y_TOP, 0, Y_BOT);
-  fill.addColorStop(0, `rgba(${(120 + 18 * L) | 0},${(120 + 3 * L) | 0},${(150 + 105 * L) | 0},${.08 + .12 * L})`);
-  fill.addColorStop(1, `rgba(${(120 + 135 * L) | 0},${(120 - 9 * L) | 0},${(150 + 24 * L) | 0},${.10 + .16 * L})`);
-  cx.fillStyle = fill; cx.fill(path);
-  const stroke = cx.createLinearGradient(0, Y_TOP, W, Y_BOT);
-  stroke.addColorStop(0, rgba([62, 230, 211], .25 + .5 * L)); stroke.addColorStop(.55, rgba([138, 123, 255], .25 + .6 * L)); stroke.addColorStop(1, rgba([255, 111, 174], .25 + .5 * L));
-  const sides = new Path2D();
-  for (const sg of [1, -1]) {
-    sides.moveTo(AX + sg * HW_TOP, Y_TOP);
-    for (let i = 1; i <= steps; i++) { const y = Y_TOP + (Y_NECK - Y_TOP) * i / steps; sides.lineTo(AX + sg * hw(y), y); }
-    sides.lineTo(AX + sg * HW_NECK, Y_BOT);
-  }
-  cx.lineWidth = 1.5; cx.lineCap = 'round'; cx.strokeStyle = stroke; cx.stroke(sides);
-  cx.beginPath(); cx.ellipse(AX, Y_TOP, HW_TOP, 9, 0, 0, Math.PI * 2);
-  cx.fillStyle = `rgba(255,255,255,${.05 + .04 * L})`; cx.fill(); cx.strokeStyle = `rgba(255,255,255,${.12 + .14 * L})`; cx.lineWidth = 1; cx.stroke();
+  // funnel body (cached)
+  if (Math.abs(L - bodyL) > 1 / 512 || bodyL < 0) { drawBody(L); bodyL = L; }
+  cx.drawImage(bodyCv, 0, 0, W, H);
 
   // outlet glow
-  const fl = funnel.flash, base = .18 * L;
-  const g = cx.createRadialGradient(AX, Y_BOT + 2, 0, AX, Y_BOT + 2, 30);
-  const gc = funnel.flashBad ? [255, 92, 122] : [120, 200, 255];
-  g.addColorStop(0, rgba(gc, Math.min(.95, base + fl * .8))); g.addColorStop(1, rgba(gc, 0));
-  cx.fillStyle = g; cx.fillRect(AX - 32, Y_BOT - 28, 64, 60);
-  funnel.flash *= .93;
+  const fl = funnel.flash, base = .18 * L, a0 = Math.min(.95, base + fl * .8);
+  const gk = ((a0 * 512) | 0) + (funnel.flashBad ? 'b' : 'g');
+  if (gk !== glowKey) {
+    glowKey = gk;
+    glowGrad = cx.createRadialGradient(AX, Y_BOT + 2, 0, AX, Y_BOT + 2, 30);
+    const gc = funnel.flashBad ? [255, 92, 122] : [120, 200, 255];
+    glowGrad.addColorStop(0, rgba(gc, a0)); glowGrad.addColorStop(1, rgba(gc, 0));
+  }
+  cx.fillStyle = glowGrad; cx.fillRect(AX - 32, Y_BOT - 28, 64, 60);
+  funnel.flash *= Math.pow(.93, d);
 
   // chips
+  const kGlow = Math.pow(.92, d), kHover = 1 - Math.pow(.7, d);
   for (let i = 0; i < 4; i++) {
-    const c = CHIPS[i], gl = funnel.glow[i]; funnel.glow[i] *= .92;
-    const hl = funnel.hl[i] += ((funnel.hover === i ? 1 : 0) - funnel.hl[i]) * .3;     // eased hover highlight
+    const c = CHIPS[i], gl = funnel.glow[i]; funnel.glow[i] *= kGlow;
+    const hl = funnel.hl[i] += ((funnel.hover === i ? 1 : 0) - funnel.hl[i]) * kHover;     // eased hover highlight
     const x = c.x - CHIP.w / 2, y = CHIP.y + (funnel.down === i ? 1 : 0), w = CHIP.w, h = CHIP.h;
     cx.save();
-    if (gl > .02) { cx.shadowColor = rgba(PAL[i % 3], gl); cx.shadowBlur = 20 * gl; }
+    if (gl > .02 && Q.lvl < 2) { cx.shadowColor = rgba(PAL[i % 3], gl); cx.shadowBlur = 20 * gl; }
     cx.beginPath(); cx.roundRect(x, y, w, h, 11);
     cx.fillStyle = `rgba(255,255,255,${.05 + .22 * gl + .02 * L + .09 * hl})`; cx.fill();
     cx.shadowBlur = 0; cx.strokeStyle = `rgba(255,255,255,${.1 + .35 * gl + .22 * hl})`; cx.lineWidth = 1; cx.stroke();
@@ -155,22 +206,31 @@ function frame() {
 
   // particles
   if (!reduce && !document.hidden) {
-    const rate = .05 + .3 * L;
-    if (Math.random() < rate) spawn((Math.random() * 4) | 0, false);
+    let n = (.05 + .3 * L) * d * (Q.lvl >= 2 ? .65 : 1);
+    for (; n >= 1; n--) spawn((Math.random() * 4) | 0, false);
+    if (Math.random() < n) spawn((Math.random() * 4) | 0, false);
   }
-  const ps = funnel.parts;
+  const ps = funnel.parts, k96 = Math.pow(.96, d), blur = Q.lvl >= 1 ? 0 : 6 * L;
   for (let i = ps.length - 1; i >= 0; i--) {
     const p = ps[i];
-    p.vy = Math.min(p.vy + .018, 2.6); p.y += p.vy; p.x += p.vx;
-    if (p.y > Y_TOP) { p.x += (AX - p.x) * (.02 + .05 * Math.min(1, (p.y - Y_TOP) / (Y_NECK - Y_TOP))); p.vx *= .96; }
+    p.vy = Math.min(p.vy + .018 * d, 2.6); p.y += p.vy * d; p.x += p.vx * d;
+    if (p.y > Y_TOP) { p.x += (AX - p.x) * (1 - Math.pow(1 - (.02 + .05 * Math.min(1, (p.y - Y_TOP) / (Y_NECK - Y_TOP))), d)); p.vx *= k96; }
     const lim = hw(p.y) - 4;
     if (p.y > Y_TOP - 4 && Math.abs(p.x - AX) > lim) p.x = AX + Math.sign(p.x - AX) * lim;
-    p.a = Math.min(1, p.a + .12) * (p.y > Y_BOT ? Math.max(0, 1 - (p.y - Y_BOT) / 16) : 1);
+    p.a = Math.min(1, p.a + .12 * d) * (p.y > Y_BOT ? Math.pow(Math.max(0, 1 - (p.y - Y_BOT) / 16), d) : 1);
     if (p.y > H || p.a <= 0 && p.y > Y_BOT) { ps.splice(i, 1); continue; }
     const col = L > .5 ? p.c : [170, 168, 195];
     cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 7);
-    cx.fillStyle = rgba(col, p.a * (.35 + .6 * L)); cx.shadowColor = rgba(col, .9); cx.shadowBlur = 6 * L; cx.fill(); cx.shadowBlur = 0;
+    cx.fillStyle = rgba(col, p.a * (.35 + .6 * L));
+    if (blur) { cx.shadowColor = rgba(col, .9); cx.shadowBlur = blur; cx.fill(); cx.shadowBlur = 0; } else cx.fill();
   }
+
+  // quality guard bookkeeping (not for the first seconds after the window appears: its opening burst is heavy by design)
+  if (!document.hidden && t - Q.from > 3000) {
+    Q.dt.push(raw); Q.work.push(performance.now() - w0);
+    if (!Q.t0) Q.t0 = t;
+    if (t - Q.t0 >= 2000) { Q.t0 = t; judge(); }
+  } else { Q.dt = []; Q.work = []; Q.t0 = 0; }
   requestAnimationFrame(frame);
 }
 
@@ -185,6 +245,11 @@ cv.onpointermove = (e) => setHover(hasTarget() ? chipAt(e) : -1);
 cv.onpointerdown = (e) => { funnel.down = hasTarget() ? chipAt(e) : -1; };
 cv.onpointerup = () => { funnel.down = -1; };
 cv.onpointerleave = () => { funnel.down = -1; setHover(-1); };
+cv.ondblclick = (e) => {                                     // double-click the funnel itself (not a key): next animation pace
+  if (chipAt(e) >= 0) return;
+  const n = ((S.animSpeed | 0) + 1) % 3; S.animSpeed = n; mkf.setAnimSpeed(n);
+  say(`Funnel animation speed changed to ${SPEED_NAME[n]}`);
+};
 cv.onclick = (e) => {
   const i = hasTarget() ? chipAt(e) : -1;
   if (i < 0) return;
@@ -194,16 +259,19 @@ cv.onclick = (e) => {
 
 /* ---------- wiring ---------- */
 let lastTimer;
+function say(text, bad) {                                   // the short line under the funnel (also used for the media-key results)
+  const l = $('last'); l.textContent = text;
+  l.classList.add('show'); l.classList.toggle('bad', !!bad);
+  clearTimeout(lastTimer); lastTimer = setTimeout(() => l.classList.remove('show'), 2600);
+}
 const subs = [];
 subs.push(mkf.on('state', (s) => { S = s; render(); }));
 subs.push(mkf.on('key', (k) => {
   pulse(k.key, k.ok);
   const ng = $('nglow'); ng.classList.remove('hit'); void ng.offsetWidth; ng.classList.add('hit'); setTimeout(() => ng.classList.remove('hit'), 1800);
-  const l = $('last'); l.textContent = k.ok ? `${k.label} sent to ${k.target} (${k.via})` : k.msg;
-  l.classList.add('show'); l.classList.toggle('bad', !k.ok);
-  clearTimeout(lastTimer); lastTimer = setTimeout(() => l.classList.remove('show'), 2600);
+  say(k.ok ? `${k.label} sent to ${k.target} (${k.via})` : k.msg, !k.ok);
 }));
-subs.push(mkf.on('shown', () => { const w = $('win'); w.classList.remove('pre', 'enter'); void w.offsetWidth; w.classList.add('enter'); burstAll(); }));
+subs.push(mkf.on('shown', () => { Q.from = performance.now(); const w = $('win'); w.classList.remove('pre', 'enter'); void w.offsetWidth; w.classList.add('enter'); burstAll(); }));
 subs.push(mkf.on('hidden', () => { const w = $('win'); w.classList.remove('enter'); w.classList.add('pre'); }));
 $('master').onchange = (e) => mkf.setEnabled(e.target.checked);
 $('auto').onchange = (e) => mkf.setAutostart(e.target.checked);
@@ -307,4 +375,4 @@ $('upd').onclick = () => { if (!(S.update && S.update.busy)) mkf.installUpdate()
 document.querySelector('header .brand').addEventListener('mousedown', (e) => { if (e.button === 0) mkf.drag(); });
 
 const painted = () => new Promise((done) => { const t = setTimeout(done, 150); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); done(); })); });
-Promise.all(subs).then(() => mkf.getState()).then((s) => { S = s; render(); frame(); return painted(); }).then(() => mkf.ready());
+Promise.all(subs).then(() => mkf.getState()).then((s) => { S = s; render(); requestAnimationFrame(frame); return painted(); }).then(() => mkf.ready());

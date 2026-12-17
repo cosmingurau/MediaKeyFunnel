@@ -10,7 +10,7 @@ Windows sends Play, Next, Previous and Stop to whichever player it feels like.<b
 Media Key Funnel catches those keys and sends them to the **one app you choose**. Nothing else reacts.
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#-install)
-[![Version](https://img.shields.io/badge/version-0.99.7-8a7bff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.99.8-8a7bff)](CHANGELOG.md)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-ffc131?logo=tauri&logoColor=white)](https://tauri.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ee6d3)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/support-Ko--fi-ff6fae?logo=kofi&logoColor=white)](https://ko-fi.com/cosmingurau)
@@ -78,6 +78,7 @@ BUT IT DOESN'T HAVE TO BE THIS WAY ANYMORE. ✨ Now you can CHOOSE on the fly wh
 ### Stays out of your way
 - **Opens in the taskbar, hides in the tray.** A normal launch gives you a taskbar button and a window that stays put. The **X** hides it to the tray, and its memory is freed.
 - **Always in the same place.** The window opens in the bottom-right corner, clear of the taskbar. Drag it somewhere else and that spot is remembered (and kept on screen if your monitors change).
+- **Same smooth motion on every screen.** The funnel animation runs on real time, not on the screen's refresh rate, so it moves at the same pace on a 60, 120 or 144 Hz display. It is drawn with your graphics card wherever Windows allows it, and falls back to software drawing on its own if not.
 - **Start with Windows**, minimized to the taskbar, or straight to the tray with **Hide to tray upon launch**. Where Windows allows it, it starts as soon as you sign in instead of waiting in the startup queue.
 - **Tiny and light.** The whole program is about **6 MB** and the installer under **2 MB**. The media session is only watched while your chosen app needs it, and there is no bundled browser: the window uses the WebView2 runtime that ships with Windows.
 - **No telemetry, no account.** The only things the app ever contacts are GitHub (the update check and download) and, if you click the Ko-fi button, your browser.
@@ -179,6 +180,8 @@ Version 0.99 moved Media Key Funnel from Electron to **Tauri (Rust)**. Same look
 - A hidden window stops painting at once and is destroyed after a minute. The next opening builds a fresh page that starts invisible and reports ready only after its empty first frame has been painted, so it can never flash. The overlay is a native layered window on a sleeping thread.
 - The update check uses the GitHub releases API with an ETag, so a repeated check with nothing new is a tiny "not modified" answer. TLS is Windows' own (schannel), so no extra crypto library is shipped. A failed check (for example, no network right after sign-in) is retried after an hour.
 - A portable update downloads the new exe next to the running one, renames the running one out of the way (Windows allows that, not overwriting), moves the new one into place, and starts it from a hidden helper once the old process has ended. If the folder isn't writable, it opens the release page instead.
+- The funnel animation advances by real elapsed milliseconds, with 144 Hz as the reference pace, so a slower screen or a late frame changes how finely it moves, never how fast. The funnel body is drawn once and copied each frame, and the web view is asked for GPU rasterization even on drivers Chromium treats cautiously (it still falls back to software by itself).
+- A quality guard watches only how long our own drawing takes per frame, over several seconds. If a PC really can't keep up, it drops the particles' blur first and thins the stream second, and restores the full effect after a calm stretch. On a normal machine it never acts.
 - "Start with Windows" uses a Task Scheduler sign-in task, because Windows delays ordinary startup entries. If that isn't allowed, it falls back to the normal entry automatically.
 - Settings and the diagnostics log live in `%APPDATA%\Media Key Funnel`. Versions before 0.99 used the same place, so your settings carry over.
 - Built with [Tauri](https://tauri.app): a native Rust program that uses the WebView2 runtime already built into Windows 11 and current Windows 10, instead of shipping its own browser.
@@ -196,6 +199,7 @@ Version 0.99 moved Media Key Funnel from Electron to **Tauri (Rust)**. Same look
 - The overlay can't draw over **exclusive-fullscreen** games, so a sound cue or spoken name is the way to go there.
 - Alerts appear next to the tray icon (Windows shows them as normal notifications), in both the installed and the portable build.
 - **Updates need internet access** to GitHub, and there is currently no setting to turn the check off. A portable copy in a protected folder (for example, Program Files) can't replace itself and opens the release page instead.
+- The diagnostics log notes once per run which graphics adapter the window is using and its typical frame time, which helps when something looks slow.
 - Settings are in English only for now.
 
 <br>

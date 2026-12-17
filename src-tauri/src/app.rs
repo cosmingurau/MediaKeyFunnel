@@ -104,7 +104,7 @@ pub fn state_json() -> Value {
         "blocked": s.register_failed, "version": app().package_info().version.to_string(),
         "hotkey": s.cfg.hotkey, "hotkeyDefault": DEFAULT_HOTKEY, "hotkeyError": s.hotkey_error,
         "overlay": s.cfg.overlay, "sound": s.cfg.sound, "speak": s.cfg.speak, "onlyRunning": s.cfg.only_running,
-        "hideOnLaunch": s.cfg.hide_on_launch, "elevated": elevated, "update": crate::update::json(),
+        "hideOnLaunch": s.cfg.hide_on_launch, "animSpeed": s.cfg.anim_speed, "elevated": elevated, "update": crate::update::json(),
     })
 }
 

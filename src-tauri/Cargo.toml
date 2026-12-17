@@ -1,6 +1,6 @@
 [package]
 name = "media-key-funnel"
-version = "0.99.7"
+version = "0.99.8"
 description = "Send your keyboard's media keys to the one app you choose. A tiny Windows tray app."
 authors = ["Cosmin Gurău"]
 license = "MIT"

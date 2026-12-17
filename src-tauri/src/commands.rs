@@ -155,6 +155,14 @@ pub fn hotkey_reset() -> Value { set_hotkey(crate::config::DEFAULT_HOTKEY) }
 #[tauri::command(async)] pub fn overlay_set(v: bool) { set_flag(|c| c.overlay = v); }
 #[tauri::command(async)] pub fn sound_set(v: bool) { set_flag(|c| c.sound = v); }
 #[tauri::command(async)] pub fn speak_set(v: bool) { set_flag(|c| c.speak = v); }
+#[tauri::command(async)] pub fn animspeed_set(v: u8) { set_flag(|c| c.anim_speed = v.min(2)); }
+/// Lines from the page for the diagnostics log. The one-time "diag" report is kept to once per program run (the page is rebuilt whenever the window is).
+#[tauri::command(async)]
+pub fn page_log(m: String) {
+    static DIAG_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if m.starts_with("diag") && DIAG_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    log(&format!("page: {}", m.chars().take(300).collect::<String>()));
+}
 #[tauri::command(async)] pub fn hideonlaunch_set(v: bool) { set_flag(|c| c.hide_on_launch = v); }
 #[tauri::command(async)] pub fn onlyrunning_set(v: bool) { set_flag(|c| c.only_running = v); }
 

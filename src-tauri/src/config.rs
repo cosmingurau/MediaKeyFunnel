@@ -34,6 +34,8 @@ pub struct Config {
     pub window_pos: Option<(i32, i32)>,
     /// Set once this build has taken over a config written by the Electron version.
     pub engine: String,
+    /// Pace of the funnel animation: 0 = 1x (144 Hz pace), 1 = 0.625x (90 Hz pace), 2 = 0.417x (60 Hz pace).
+    pub anim_speed: u8,
     extra: Map<String, Value>,
 }
 
@@ -41,12 +43,12 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             targets: vec![], active_id: None, enabled: true, hotkey: DEFAULT_HOTKEY.into(), overlay: true, sound: false, speak: false,
-            only_running: true, hide_on_launch: false, autostart_path: String::new(), window_pos: None, engine: String::new(), extra: Map::new(),
+            only_running: true, hide_on_launch: false, autostart_path: String::new(), window_pos: None, engine: String::new(), anim_speed: 0, extra: Map::new(),
         }
     }
 }
 
-const KNOWN: [&str; 12] = ["targets", "activeId", "enabled", "hotkey", "overlay", "sound", "speak", "onlyRunning", "hideOnLaunch", "autostartPath", "windowPos", "engine"];
+const KNOWN: [&str; 13] = ["targets", "activeId", "enabled", "hotkey", "overlay", "sound", "speak", "onlyRunning", "hideOnLaunch", "autostartPath", "windowPos", "engine", "animSpeed"];
 
 // JavaScript-style truthiness, so a hand-edited or older config behaves the way it did before.
 fn truthy(v: &Value) -> bool {
@@ -79,6 +81,7 @@ impl Config {
             }
         }
         if let Some(p) = o.get("engine").and_then(s) { c.engine = p; }
+        if let Some(n) = o.get("animSpeed").and_then(|v| v.as_u64()) { c.anim_speed = n.min(2) as u8; }
         c.active_id = o.get("activeId").and_then(s);
         let mut seen = std::collections::HashSet::new();
         if let Some(list) = o.get("targets").and_then(Value::as_array) {
@@ -117,6 +120,7 @@ impl Config {
         m.insert("autostartPath".into(), json!(self.autostart_path));
         if let Some((x, y)) = self.window_pos { m.insert("windowPos".into(), json!([x, y])); }
         m.insert("engine".into(), json!(self.engine));
+        m.insert("animSpeed".into(), json!(self.anim_speed));
         Value::Object(m)
     }
 
