@@ -2,6 +2,19 @@
 
 All notable changes to Media Key Funnel. Newest first.
 
+## 0.99.9
+
+### Changed
+- **Hourly update check.** The program now asks GitHub for a newer release every hour (still one small request, and an unchanged answer costs nothing). A check that fails, for example because the network isn't up yet after sign-in, is retried after 15 minutes.
+- **The Update button stays.** Once a newer version has been found, the button is saved with your settings, so it is still there, ready to press, after closing and reopening the program, even before the next check. Pressing it always fetches the very latest release (not the one that was announced earlier), and the button disappears if there turns out to be nothing newer.
+- **A better Update tooltip,** on two lines, naming the version: "Version 0.99.9 is available / Click to download and start the update".
+
+### Added
+- **Right-click the name and version in Settings to check for a new version right now.** A short note replaces the author line for a moment ("Checking for updates…", "You are up to date", "Version x.y.z is available", or "Could not reach GitHub"). The tooltip of that link now reads "Click to visit Media Key Funnel on github / Right click to manually check for updates".
+
+### Fixed
+- The overlay's drop shadow no longer ends in a hard edge in the README screenshots.
+
 ## 0.99.8
 
 ### Changed

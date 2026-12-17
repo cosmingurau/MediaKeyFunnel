@@ -1867,7 +1867,7 @@ dependencies = [
 
 [[package]]
 name = "media-key-funnel"
-version = "0.99.8"
+version = "0.99.9"
 dependencies = [
  "base64 0.22.1",
  "native-tls",

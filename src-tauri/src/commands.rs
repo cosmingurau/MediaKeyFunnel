@@ -176,6 +176,10 @@ pub fn open_github() { tray::open_path(&update::repo_url()); }
 #[tauri::command(async)]
 pub fn update_install() { update::install(); }
 
+/// Right-click on the version: ask GitHub right now. Answers {status: "new" | "current" | "error", version}.
+#[tauri::command(async)]
+pub fn update_check_now() -> serde_json::Value { update::check_now() }
+
 // ---- page lifecycle
 #[tauri::command(async)]
 pub fn page_ready() { wm::page_ready(); }

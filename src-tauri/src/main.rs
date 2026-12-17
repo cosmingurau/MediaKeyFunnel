@@ -56,7 +56,7 @@ fn main() {
             commands::state_get, commands::active_set, commands::key_send, commands::enabled_set, commands::autostart_set, commands::apps_list,
             commands::apps_add, commands::apps_browse, commands::apps_remove, commands::win_hide, commands::win_minimize, commands::win_drag,
             commands::hotkey_record, commands::hotkey_set, commands::hotkey_reset, commands::overlay_set, commands::sound_set, commands::animspeed_set, commands::page_log, commands::speak_set,
-            commands::hideonlaunch_set, commands::onlyrunning_set, commands::open_kofi, commands::open_github, commands::update_install, commands::page_ready,
+            commands::hideonlaunch_set, commands::onlyrunning_set, commands::open_kofi, commands::open_github, commands::update_install, commands::update_check_now, commands::page_ready,
         ])
         .on_window_event(|window, event| {
             let l = window.label();

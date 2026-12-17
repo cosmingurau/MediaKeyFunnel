@@ -304,7 +304,7 @@ function renderExtra() {
   ub.hidden = !u.available; $('about').classList.toggle('has-update', !!u.available);
   ub.classList.toggle('busy', !!u.busy); ub.classList.toggle('failed', !!u.failed && !u.busy);
   $('updtxt').textContent = u.busy ? 'Updating…' : u.failed ? 'Retry' : 'Update';
-  ub.title = u.busy ? 'Downloading the update…' : u.failed ? 'The update failed. Click to try again.' : 'New version available. Click to download and start the update.';
+  ub.title = u.busy ? `Downloading version ${u.version}…` : u.failed ? 'The update did not work. Check your connection,\nthen click to try again.' : `Version ${u.version} is available\nClick to download and start the update`;
   const hint = $('hint'); hint.replaceChildren();
   if (S.targets.length > 1 && S.hotkey) { const h = el('span', 'hk'); drawCaps(h, S.hotkey); hint.append(h, document.createTextNode(' cycles')); }
   $('ovl').checked = S.overlay !== false; $('snd').checked = !!S.sound; $('spk').checked = !!S.speak;
@@ -369,6 +369,19 @@ $('hideon').onchange = (e) => mkf.setHideOnLaunch(e.target.checked);
 $('spk').onchange = (e) => mkf.setSpeak(e.target.checked);
 $('kofi').onclick = () => mkf.openKofi();
 $('ghlink').onclick = () => mkf.openGithub();
+const AUTHOR = $('authln').textContent;
+let aboutTimer = 0, checking = false;
+function aboutNote(text, ms = 3500) {                       // a short note in place of the author line, then back to normal
+  $('authln').textContent = text; clearTimeout(aboutTimer);
+  aboutTimer = setTimeout(() => { $('authln').textContent = AUTHOR; }, ms);
+}
+$('ghlink').addEventListener('contextmenu', async () => {   // right-click: look for a new version right now
+  if (checking) return;
+  checking = true; aboutNote('Checking for updates…', 60000);
+  let r; try { r = await mkf.checkUpdate(); } catch { r = { status: 'error' }; }
+  checking = false;
+  aboutNote(r.status === 'new' ? `Version ${r.version} is available` : r.status === 'current' ? 'You are up to date' : 'Could not reach GitHub');
+});
 $('upd').onclick = () => { if (!(S.update && S.update.busy)) mkf.installUpdate(); };
 
 // the window can be dragged by its title area (the buttons keep working)

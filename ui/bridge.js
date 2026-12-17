@@ -29,6 +29,7 @@
     openKofi: () => invoke('open_kofi'),
     openGithub: () => invoke('open_github'),
     installUpdate: () => invoke('update_install'),
+    checkUpdate: () => invoke('update_check_now'),
     ready: () => invoke('page_ready'),
     on,          // returns a promise that settles once the listener is registered
   };

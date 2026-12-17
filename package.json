@@ -1,7 +1,7 @@
 {
   "name": "media-key-funnel",
   "productName": "Media Key Funnel",
-  "version": "0.99.8",
+  "version": "0.99.9",
   "description": "Send your keyboard's media keys to the one app you choose. A tiny Windows tray app.",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/cosmingurau/MediaKeyFunnel.git" },

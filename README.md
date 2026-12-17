@@ -10,7 +10,7 @@ Windows sends Play, Next, Previous and Stop to whichever player it feels like.<b
 Media Key Funnel catches those keys and sends them to the **one app you choose**. Nothing else reacts.
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#-install)
-[![Version](https://img.shields.io/badge/version-0.99.8-8a7bff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.99.9-8a7bff)](CHANGELOG.md)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-ffc131?logo=tauri&logoColor=white)](https://tauri.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3ee6d3)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/support-Ko--fi-ff6fae?logo=kofi&logoColor=white)](https://ko-fi.com/cosmingurau)
@@ -66,14 +66,14 @@ BUT IT DOESN'T HAVE TO BE THIS WAY ANYMORE. ✨ Now you can CHOOSE on the fly wh
 - **A real tray menu.** Dark, rounded, with every app shown by its own coloured icon and a round selection mark. It offers the same switches as Settings (Funnel enabled, Show overlay, Sound cue, Speak app name, Start with Windows). It is drawn by the program itself, so it opens at once and uses no memory while closed.
 
 ### Updates that stay out of your way
-- **Knows when there's a new version.** About a minute after start, and then twice a day, it asks GitHub whether a newer release exists.
-- **One small button.** When there is a new version, an **Update** button appears at the bottom of Settings, right next to the version. Nothing pops up, nothing nags.
-- **Silent download, no browser.** Click it and the right file is fetched in the background: the **Setup** file for an installed copy, the **Portable** file for a portable one.
+- **Knows when there's a new version.** It checks GitHub for a newer release by itself, in the background.
+- **One small button.** When there is a new version, an **Update** button appears at the bottom of Settings, right next to the version. It stays there, even after you close and reopen the program, until you have updated. Hover it to see which version is waiting. Nothing pops up, nothing nags.
+- **Silent download, no browser.** Click it and the newest release is fetched in the background: the **Setup** file for an installed copy, the **Portable** file for a portable one.
 - **Installed copy:** the installer starts with its normal *Update* screen, and your settings are kept.
 - **Portable copy:** the running exe is replaced in place and the program restarts by itself.
 - **Checked before it runs.** The download's size, program header and (when GitHub provides it) SHA-256 are verified, and it only comes from this project's own GitHub releases.
 - **Stable releases only.** Pre-releases are never offered.
-- **Quick links.** The program name and version at the bottom of Settings open the project on GitHub.
+- **Quick links.** Click the program name and version at the bottom of Settings to open the project on GitHub, or **right-click** them to check for a new version right now.
 
 ### Stays out of your way
 - **Opens in the taskbar, hides in the tray.** A normal launch gives you a taskbar button and a window that stays put. The **X** hides it to the tray, and its memory is freed.
@@ -135,6 +135,7 @@ Just run the new installer. It finds the old installation, closes it (after aski
 | Control playback with the mouse | Click the keys in the window or the buttons on the taskbar preview |
 | Change the switch hotkey | **Settings → Change**, then press the new shortcut |
 | Start it with Windows | **Settings → Start with Windows** |
+| Check for updates right now | **Right-click** the name and version at the bottom of **Settings** |
 | Update to a new version | Click the **Update** button at the bottom of **Settings** (it only appears when there is one) |
 | Open the project page | Click the name and version at the bottom of **Settings** |
 | See what happened | Right-click the tray icon → **Open diagnostics log** |
@@ -178,7 +179,7 @@ Version 0.99 moved Media Key Funnel from Electron to **Tauri (Rust)**. Same look
 - A key is delivered once, by one method. Apps that only listen to the media session never get window messages, which would leak to other players.
 - The Windows media session is controlled directly through Windows' own API, and only kept ready while the chosen app needs it.
 - A hidden window stops painting at once and is destroyed after a minute. The next opening builds a fresh page that starts invisible and reports ready only after its empty first frame has been painted, so it can never flash. The overlay is a native layered window on a sleeping thread.
-- The update check uses the GitHub releases API with an ETag, so a repeated check with nothing new is a tiny "not modified" answer. TLS is Windows' own (schannel), so no extra crypto library is shipped. A failed check (for example, no network right after sign-in) is retried after an hour.
+- The update check uses the GitHub releases API with an ETag, so a repeated check with nothing new is a tiny "not modified" answer. TLS is Windows' own (schannel), so no extra crypto library is shipped. A failed check (for example, no network right after sign-in) is simply tried again a little later. The newest version found is saved in the settings file, so the Update button survives a restart, and clicking it asks GitHub for the very latest release again instead of trusting the saved one.
 - A portable update downloads the new exe next to the running one, renames the running one out of the way (Windows allows that, not overwriting), moves the new one into place, and starts it from a hidden helper once the old process has ended. If the folder isn't writable, it opens the release page instead.
 - The funnel animation advances by real elapsed milliseconds, with 144 Hz as the reference pace, so a slower screen or a late frame changes how finely it moves, never how fast. The funnel body is drawn once and copied each frame, and the web view is asked for GPU rasterization even on drivers Chromium treats cautiously (it still falls back to software by itself).
 - A quality guard watches only how long our own drawing takes per frame, over several seconds. If a PC really can't keep up, it drops the particles' blur first and thins the stream second, and restores the full effect after a calm stretch. On a normal machine it never acts.

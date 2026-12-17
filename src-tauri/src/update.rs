@@ -1,5 +1,6 @@
-//! Updates: now and then (rarely, cheaply) asks GitHub whether a newer release exists. If so, the settings page gets an "Update" button.
-//! Clicking it downloads the matching file (Setup for an installed copy, Portable for a portable one) without any browser window,
+//! Updates: every hour (one small, usually empty request) the program asks GitHub whether a newer release exists. If so, the settings page
+//! gets an "Update" button, which stays (it is saved) until the program has been updated.
+//! Clicking it asks GitHub for the very latest release, downloads the matching file (Setup for an installed copy, Portable for a portable one) without any browser window,
 //! then starts the installer, or swaps the portable exe and restarts.
 use crate::{app::*, tray, util::*};
 use serde_json::{json, Value};
@@ -17,24 +18,27 @@ use std::{
 pub const REPO: &str = "cosmingurau/MediaKeyFunnel";
 pub fn repo_url() -> String { format!("https://github.com/{REPO}") }
 
-/// First check shortly after start-up (never slows the start), then twice a day. A failed check (no network yet after sign-in) is retried after an hour.
+/// First check shortly after start-up (never slows the start), then every hour. A failed check (no network yet after sign-in) is retried sooner.
 const FIRST_CHECK: Duration = Duration::from_secs(60);
-const EVERY: Duration = Duration::from_secs(12 * 3600);
-const RETRY: Duration = Duration::from_secs(3600);
+const EVERY: Duration = Duration::from_secs(3600);
+const RETRY: Duration = Duration::from_secs(15 * 60);
 const MAX_BYTES: u64 = 40 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 struct Found { version: String, name: String, url: String, size: u64, sha256: Option<String> }
 
-static AVAILABLE: Mutex<Option<Found>> = Mutex::new(None);
-static ETAG: Mutex<Option<String>> = Mutex::new(None);   // lets GitHub answer "unchanged" (304) with an empty body, which is also free of rate limits
+enum Latest { Unchanged, UpToDate, Newer(Found), NoAsset(String) }
+
+static KNOWN: Mutex<Option<String>> = Mutex::new(None);    // newest version known to exist: what the button announces (also saved in the settings file)
+static ETAG: Mutex<Option<String>> = Mutex::new(None);     // lets GitHub answer "unchanged" (304) with an empty body, which is also free of rate limits
+static CHECK_LOCK: Mutex<()> = Mutex::new(());             // one conversation with GitHub at a time
 static BUSY: AtomicBool = AtomicBool::new(false);
 static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// What the page needs to know.
 pub fn json() -> Value {
-    let a = lock(&AVAILABLE);
-    json!({ "available": a.is_some(), "version": a.as_ref().map(|f| f.version.clone()), "busy": BUSY.load(SeqCst), "failed": FAILED.load(SeqCst) })
+    let k = lock(&KNOWN);
+    json!({ "available": k.is_some(), "version": k.clone(), "busy": BUSY.load(SeqCst), "failed": FAILED.load(SeqCst) })
 }
 
 fn agent() -> Result<ureq::Agent, String> {
@@ -53,16 +57,18 @@ fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
     let mut p = core.split('.').map(|x| x.parse::<u64>().ok());
     Some((p.next()??, p.next().flatten().unwrap_or(0), p.next().flatten().unwrap_or(0)))
 }
+fn current() -> Option<(u64, u64, u64)> { parse_version(&app().package_info().version.to_string()) }
 
-/// Is there a newer (non-prerelease: that is what `/releases/latest` returns) release with a file for this kind of copy?
-fn check() -> Result<(), String> {
+/// Asks GitHub for the latest (non-prerelease: that is what `/releases/latest` returns) release.
+/// `use_etag`: let GitHub answer "unchanged" cheaply (the hourly check); the Update button and the manual check always ask for the full answer.
+fn fetch_latest(use_etag: bool) -> Result<Latest, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let mut req = agent()?.get(&url).set("Accept", "application/vnd.github+json").set("X-GitHub-Api-Version", "2022-11-28");
-    if let Some(t) = lock(&ETAG).clone() { req = req.set("If-None-Match", &t); }
+    if use_etag { if let Some(t) = lock(&ETAG).clone() { req = req.set("If-None-Match", &t); } }
     let resp = match req.call() {
         Ok(r) => r,
-        Err(ureq::Error::Status(304, _)) => return Ok(()),
-        Err(ureq::Error::Status(404, _)) => return Ok(()),      // no release published (yet)
+        Err(ureq::Error::Status(304, _)) => return Ok(Latest::Unchanged),
+        Err(ureq::Error::Status(404, _)) => return Ok(Latest::UpToDate),      // no release published (any more)
         Err(ureq::Error::Status(c, _)) => return Err(format!("HTTP {c}")),
         Err(e) => return Err(e.to_string()),
     };
@@ -71,8 +77,8 @@ fn check() -> Result<(), String> {
     *lock(&ETAG) = etag;
 
     let tag = v.get("tag_name").and_then(Value::as_str).unwrap_or_default();
-    let (Some(latest), Some(mine)) = (parse_version(tag), parse_version(&app().package_info().version.to_string())) else { return Err(format!("unreadable version \"{tag}\"")) };
-    if latest <= mine { *lock(&AVAILABLE) = None; push(); return Ok(()); }
+    let (Some(latest), Some(mine)) = (parse_version(tag), current()) else { return Err(format!("unreadable version \"{tag}\"")) };
+    if latest <= mine { return Ok(Latest::UpToDate); }
 
     let suffix = if sh().portable { "-portable.exe" } else { "-setup.exe" };
     let prefix = format!("{}/releases/download/", repo_url());
@@ -86,17 +92,55 @@ fn check() -> Result<(), String> {
             sha256: a.get("digest").and_then(Value::as_str).and_then(|d| d.strip_prefix("sha256:")).map(str::to_lowercase),
         })
     });
-    match found {
-        Some(f) => { log(&format!("update: version {} is available ({})", f.version, f.name)); *lock(&AVAILABLE) = Some(f); }
-        None => { log(&format!("update: version {tag} exists but has no {} file", if sh().portable { "portable" } else { "setup" })); *lock(&AVAILABLE) = None; }
-    }
+    Ok(match found { Some(f) => Latest::Newer(f), None => Latest::NoAsset(tag.to_string()) })
+}
+
+/// Remembers (in memory and in the settings file) which newer version exists, and tells the page.
+fn set_known(v: Option<String>) {
+    *lock(&KNOWN) = v.clone();
+    let nv = v.unwrap_or_default();
+    let changed = { let mut s = st(); if s.cfg.update_version != nv { s.cfg.update_version = nv; true } else { false } };
+    if changed { save(); }
     push();
+}
+
+fn apply(l: &Latest) {
+    match l {
+        Latest::Unchanged => {}
+        Latest::UpToDate => set_known(None),
+        Latest::Newer(f) => { log(&format!("update: version {} is available ({})", f.version, f.name)); set_known(Some(f.version.clone())); }
+        Latest::NoAsset(t) => { log(&format!("update: version {t} exists but has no {} file", if sh().portable { "portable" } else { "setup" })); set_known(None); }
+    }
+}
+
+/// The hourly check.
+fn check() -> Result<(), String> {
+    let _g = lock(&CHECK_LOCK);
+    let l = fetch_latest(true)?;
+    apply(&l);
     Ok(())
+}
+
+/// Right-click on the version in Settings: ask now. {status: "new" | "current" | "error", version}
+pub fn check_now() -> Value {
+    let _g = lock(&CHECK_LOCK);
+    match fetch_latest(false) {
+        Ok(l) => { apply(&l); let v = lock(&KNOWN).clone(); json!({ "status": if v.is_some() { "new" } else { "current" }, "version": v }) }
+        Err(e) => { log(&format!("update: manual check failed ({e})")); json!({ "status": "error" }) }
+    }
 }
 
 /// Background checking. Called once at start-up.
 pub fn start() {
     cleanup();
+    // an update found in an earlier run is still on offer (unless this program has caught up with it in the meantime)
+    let saved = st().cfg.update_version.clone();
+    if !saved.is_empty() {
+        match (parse_version(&saved), current()) {
+            (Some(v), Some(c)) if v > c => *lock(&KNOWN) = Some(saved),
+            _ => set_known(None),
+        }
+    }
     std::thread::spawn(|| {
         std::thread::sleep(FIRST_CHECK);
         loop {
@@ -153,19 +197,25 @@ fn download(a: &Found, dest: &Path) -> Result<(), String> {
 }
 
 pub fn install() {
-    let Some(found) = lock(&AVAILABLE).clone() else { return };
+    if lock(&KNOWN).is_none() { return; }
     if BUSY.swap(true, SeqCst) { return; }
     FAILED.store(false, SeqCst);
     push();
-    std::thread::spawn(move || {
-        let r = if sh().portable { install_portable(&found) } else { install_setup(&found) };
-        if let Err(e) = r {
-            log(&format!("update: failed ({e})"));
-            FAILED.store(true, SeqCst);
-            BUSY.store(false, SeqCst);
-            push();
-        }
+    std::thread::spawn(|| match do_install() {
+        Ok(true) => {}                                              // installer started / restarting: stays "busy" until this program ends
+        Ok(false) => { BUSY.store(false, SeqCst); push(); }         // nothing newer after all (the button went away)
+        Err(e) => { log(&format!("update: failed ({e})")); FAILED.store(true, SeqCst); BUSY.store(false, SeqCst); push(); }
     });
+}
+
+/// Always goes for the newest release, not for whichever version the button was announcing.
+fn do_install() -> Result<bool, String> {
+    let found = {
+        let _g = lock(&CHECK_LOCK);
+        match fetch_latest(false)? { Latest::Newer(f) => { set_known(Some(f.version.clone())); f } other => { apply(&other); return Ok(false); } }
+    };
+    if sh().portable { install_portable(&found)?; } else { install_setup(&found)?; }
+    Ok(true)
 }
 
 /// Installed copy: the setup file is started (it shows its own "Update" page and keeps all settings), and this program steps aside
